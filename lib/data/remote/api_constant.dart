@@ -25,6 +25,7 @@ class ApiConstant {
   static const String placeOrder = '$baseUrl/placeOrder';
   static const String downloadTourPdf = '$baseUrl/downloadTourPdf?date=';
   static const String downloadOrderPdf = '$baseUrl/downloadOrderPdf/';
+    // static const String downloadOutstandingOrderPdf = '$baseUrl/downloadOrderPdf/';
   static const String uploadTourExpenseImage = '$baseUrl/uploadTourExpenseImage';
  // static const String orderItemList = '$baseUrl/orderItemList/2?offset=0&limit=20';
 

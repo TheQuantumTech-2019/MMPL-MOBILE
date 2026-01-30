@@ -1,6 +1,13 @@
 import 'dart:developer';
+import 'dart:isolate';
+import 'dart:ui';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_downloader/flutter_downloader.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:product_delivery_app/Constraint/image_constraints.dart';
 import 'package:product_delivery_app/Constraint/string_constraints.dart';
 import 'package:product_delivery_app/Utils/app_utils.dart';
 import 'package:product_delivery_app/Utils/color_constraint.dart';
@@ -11,6 +18,7 @@ import 'package:product_delivery_app/model/get_outstanding_model.dart';
 import 'package:product_delivery_app/widgets/app_bar.dart';
 import 'package:product_delivery_app/widgets/app_text.dart';
 import 'package:product_delivery_app/widgets/app_widget.dart';
+import 'package:product_delivery_app/widgets/display_toast.dart';
 
 class ViewOutstanding extends StatefulWidget {
   String customerId = '';
@@ -29,8 +37,98 @@ class _ViewOutstandingState extends State<ViewOutstanding> {
   @override
   void initState() {
     log("customer id ${widget.customerId}");
+    IsolateNameServer.registerPortWithName(
+        _port.sendPort, 'downloader_send_port');
+    _port.listen((dynamic data) {
+      // DownloadTaskStatus status = DownloadTaskStatus(data[1]);
+      // int progress = data[2];
+      setState(() {});
+    });
+
+    FlutterDownloader.registerCallback(downloadCallback);
     getOutStanding();
     super.initState();
+  }
+
+  bool isDownload = true;
+
+  ReceivePort _port = ReceivePort();
+
+  @override
+  void dispose() {
+    IsolateNameServer.removePortNameMapping('downloader_send_port');
+    super.dispose();
+  }
+
+  Future<void> requestNotificationPermissions() async {
+    final PermissionStatus status = await Permission.notification.request();
+  }
+
+  @pragma('vm:entry-point')
+  static void downloadCallback(String id, int status, int progress) {
+    final SendPort? send =
+        IsolateNameServer.lookupPortByName('downloader_send_port');
+    send?.send([id, status, progress]);
+  }
+
+  void downloadPdf(String path) async {
+    // var status = await Permission.storage.status;
+
+    bool permissionStatus;
+    final deviceInfo = await DeviceInfoPlugin().androidInfo;
+
+    if (deviceInfo.version.sdkInt > 32) {
+      permissionStatus = await Permission.photos.request().isGranted;
+      download(path);
+    } else {
+      permissionStatus = await Permission.storage.request().isGranted;
+      download(path);
+    }
+  }
+
+  Future download(
+    String url,
+  ) async {
+    //   Random random = new Random();
+    //   int randomNumber = random.nextInt(100);
+
+    // var savePath = '/storage/emulated/0/Download/$filename';
+
+    final baseStorage = await getExternalStorageDirectory();
+
+    final taskId = await FlutterDownloader.enqueue(
+      url: url,
+      headers: {},
+      // optional: header send with url (auth token etc)
+      savedDir: baseStorage!.path,
+      //  fileName: '${filename}${randomNumber}',
+      saveInPublicStorage: true,
+
+      showNotification: true,
+      // show download progress in status bar (for Android)
+      openFileFromNotification:
+          true, // click on notification to open downloaded file (for Android)
+    );
+
+    print('task id ${taskId}');
+  }
+
+  Future<void> getPdf() async {
+    isDownload = false;
+    setState(() {});
+
+    await requestNotificationPermissions();
+
+    if (getOutStandingModel.data != null &&
+        getOutStandingModel.data!.outstanding!.isNotEmpty) {
+      downloadPdf(getOutStandingModel.data!.pdfurl!);
+      print('${getOutStandingModel.data!.pdfurl!}');
+      setState(() {});
+    } else {}
+    print(getOutStandingModel.data!.pdfurl!);
+
+    isDownload = true;
+    setState(() {});
   }
 
   Future<void> getOutStanding() async {
@@ -47,7 +145,7 @@ class _ViewOutstandingState extends State<ViewOutstanding> {
 
       log("Response::::::::${response}");
       isLoading = false;
-      setState(() {});
+       setState(() {});
       // ✅ Always parse response
       getOutStandingModel = GetOutStandingModel.fromJson(response);
 
@@ -172,13 +270,12 @@ class _ViewOutstandingState extends State<ViewOutstanding> {
                                             text: dMMMyyy(getOutStandingModel
                                                     .data!
                                                     .outstanding?[index]
-                                                    .dueOn
+                                                    .referenceDate
                                                     .toString() ??
                                                 ''),
                                             size: 14,
                                             fontWeight: FontWeight.w600,
                                             // fontFamily: 'Poppins-Bold',.
-                                            
                                           ),
                                           const Spacer(),
                                           AppText(
@@ -212,6 +309,35 @@ class _ViewOutstandingState extends State<ViewOutstanding> {
                               fontFamily: 'Poppins-Bold',
                             ),
                           ),
+                    (getOutStandingModel.data != null &&
+                            getOutStandingModel.data!.outstanding != null &&
+                            getOutStandingModel.data!.outstanding!.isNotEmpty)
+                        ? isDownload
+                            ? Padding(
+                                padding: const EdgeInsets.only(
+                                    right: 15.0, bottom: 15, top: 10),
+                                child: InkWell(
+                                    onTap: () {
+                                      getPdf();
+                                    },
+                                    child: const Image(
+                                        image: AssetImage(
+                                            ImagesConstrains.downloadIcon),
+                                        height: 30,
+                                        width: 30)),
+                              )
+                            : const Padding(
+                                padding: EdgeInsets.only(
+                                    right: 15.0, bottom: 15, top: 10),
+                                child: SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      color: ColorConstraint.black76,
+                                      strokeWidth: 03,
+                                    )),
+                              )
+                        : const SizedBox(),
                   ],
                 ),
               ),
